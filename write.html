@@ -12,14 +12,12 @@
 
   <div id="form" hidden>
     <input id="from" placeholder="Your name" maxlength="50"><br><br>
-    <textarea id="message" placeholder="Write your letter here (or just draw below)..." rows="8" cols="50" maxlength="5000"></textarea>
+    <textarea id="message" placeholder="Write your letter here..." rows="8" cols="50" maxlength="5000"></textarea>
 
-    <h3>Draw something (optional)</h3>
-    <canvas id="pad" width="500" height="400"></canvas><br>
-    <input type="color" id="color" value="#000000">
-    <input type="range" id="size" min="1" max="30" value="4">
-    <button type="button" id="eraser">Eraser</button>
-    <button type="button" id="clear">Clear drawing</button>
+    <h3>Add a picture (optional)</h3>
+    <input type="file" id="file" accept="image/*"><br>
+    <img id="preview" alt="" hidden style="max-width:100%; max-height:300px; margin-top:8px; border-radius:6px;"><br>
+    <button type="button" id="removePic" hidden>Remove picture</button>
 
     <h3>When should it open?</h3>
     <input type="date" id="openOn"><br><br>
@@ -35,43 +33,67 @@
     const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     const code = new URLSearchParams(location.search).get("to");
+    let picture = null;
 
-    // --- drawing pad ---
-    const canvas = document.getElementById("pad");
-    const ctx = canvas.getContext("2d");
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
-    function blank() { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-    blank();
-    let drawing = false, hasDrawn = false, last = null;
-
-    function pos(e) {
-      const r = canvas.getBoundingClientRect();
-      return { x: (e.clientX - r.left) * canvas.width / r.width,
-               y: (e.clientY - r.top) * canvas.height / r.height };
+    function loadImage(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("load")); };
+        img.src = url;
+      });
     }
-    function stroke(a, b) {
-      ctx.strokeStyle = document.getElementById("color").value;
-      ctx.lineWidth = document.getElementById("size").value;
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x + 0.01, b.y + 0.01); ctx.stroke();
-      hasDrawn = true;
-    }
-    canvas.addEventListener("pointerdown", e => {
-      drawing = true; last = pos(e);
-      canvas.setPointerCapture(e.pointerId);
-      stroke(last, last);
-    });
-    canvas.addEventListener("pointermove", e => {
-      if (!drawing) return;
-      const p = pos(e); stroke(last, p); last = p;
-    });
-    ["pointerup", "pointercancel"].forEach(ev =>
-      canvas.addEventListener(ev, () => { drawing = false; }));
-    document.getElementById("eraser").onclick = () => { document.getElementById("color").value = "#ffffff"; };
-    document.getElementById("clear").onclick = () => { blank(); hasDrawn = false; };
 
-    // --- page setup ---
+    async function shrink(file) {
+      const img = await loadImage(file);
+      const max = 1200;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      let q = 0.8;
+      let url = c.toDataURL("image/jpeg", q);
+      while (url.length > 600000 && q > 0.3) {
+        q -= 0.1;
+        url = c.toDataURL("image/jpeg", q);
+      }
+      if (url.length > 600000) throw new Error("big");
+      return url;
+    }
+
+    const fileInput = document.getElementById("file");
+    const preview = document.getElementById("preview");
+    const removeBtn = document.getElementById("removePic");
+
+    function clearPicture() {
+      picture = null;
+      fileInput.value = "";
+      preview.hidden = true;
+      removeBtn.hidden = true;
+    }
+
+    fileInput.onchange = async () => {
+      const file = fileInput.files[0];
+      if (!file) return clearPicture();
+      try {
+        picture = await shrink(file);
+        preview.src = picture;
+        preview.hidden = false;
+        removeBtn.hidden = false;
+      } catch (e) {
+        clearPicture();
+        alert("That picture couldn't be used. Try a JPG or PNG.");
+      }
+    };
+    removeBtn.onclick = clearPicture;
+
     const openOn = document.getElementById("openOn");
-    openOn.min = new Date().toISOString().slice(0, 10); // today, in UTC like the database
+    openOn.min = new Date().toISOString().slice(0, 10);
 
     async function init() {
       const title = document.getElementById("title");
@@ -83,12 +105,11 @@
       document.getElementById("form").hidden = false;
     }
 
-    // --- sending ---
     document.getElementById("send").onclick = async () => {
       const from = document.getElementById("from").value.trim();
       const message = document.getElementById("message").value.trim();
       if (!from) return alert("Please type your name.");
-      if (!message && !hasDrawn) return alert("Write something or draw something first.");
+      if (!message && !picture) return alert("Write something or add a picture first.");
       if (!openOn.value) return alert("Please pick the date it should open.");
 
       const { error } = await db.rpc("send_letter", {
@@ -96,7 +117,7 @@
         p_from_name: from,
         p_message: message,
         p_open_on: openOn.value,
-        p_drawing: hasDrawn ? canvas.toDataURL("image/png") : null
+        p_drawing: picture
       });
       if (error) return alert("Something went wrong: " + error.message);
 
