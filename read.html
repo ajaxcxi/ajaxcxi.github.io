@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Christmas Letters</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <h1>Your Christmas Letters 🎄</h1>
+  <p id="status">Loading...</p>
+  <div id="letters"></div>
+
+  <script>
+    const SUPABASE_URL = "https://olilefjhgpochmgvujid.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_lK5RHIzrzu5lbv-OesHsBg_iVj2IOMj";
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const key = new URLSearchParams(location.search).get("key");
+
+    async function init() {
+      const status = document.getElementById("status");
+      if (!key) {
+        status.textContent = "This link doesn't look right.";
+        return;
+      }
+
+      const { data, error } = await db.rpc("read_letters", { p_read_code: key });
+
+      if (error) {
+        if (error.message.includes("locked")) {
+          status.textContent = "Your letters are locked until Christmas. Come back then! 🎁";
+        } else {
+          status.textContent = "Something went wrong: " + error.message;
+        }
+        return;
+      }
+
+      if (data.length === 0) {
+        status.textContent = "No letters yet.";
+        return;
+      }
+
+      status.textContent = "You have " + data.length + " letter(s)!";
+      const box = document.getElementById("letters");
+
+      data.forEach(letter => {
+        const card = document.createElement("div");
+        card.style.cssText = "border:1px solid #ccc; padding:12px; margin:12px 0; white-space:pre-wrap;";
+
+        const from = document.createElement("strong");
+        from.textContent = "From " + letter.from_name;
+
+        const text = document.createElement("p");
+        text.textContent = letter.message;
+
+        card.appendChild(from);
+        card.appendChild(text);
+        box.appendChild(card);
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
