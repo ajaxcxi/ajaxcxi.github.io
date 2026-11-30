@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Write a Christmas Letter</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <h1 id="title">Loading...</h1>
+
+  <div id="form" hidden>
+    <input id="from" placeholder="Your name" maxlength="50"><br><br>
+    <textarea id="message" placeholder="Write your letter here..." rows="10" cols="50" maxlength="5000"></textarea><br><br>
+    <button id="send">Send letter</button>
+  </div>
+
+  <p id="status"></p>
+
+  <script>
+    const SUPABASE_URL = "https://olilefjhgpochmgvujid.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_lK5RHIzrzu5lbv-OesHsBg_iVj2IOMj";
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const code = new URLSearchParams(location.search).get("to");
+
+    async function init() {
+      if (!code) {
+        document.getElementById("title").textContent = "This link doesn't look right.";
+        return;
+      }
+      const { data, error } = await db.rpc("get_owner_name", { p_share_code: code });
+      if (error || !data) {
+        document.getElementById("title").textContent = "Mailbox not found.";
+        return;
+      }
+      document.getElementById("title").textContent = "Write a Christmas letter to " + data + " 🎄";
+      document.getElementById("form").hidden = false;
+    }
+
+    document.getElementById("send").onclick = async () => {
+      const from = document.getElementById("from").value.trim();
+      const message = document.getElementById("message").value.trim();
+      if (!from || !message) return alert("Please fill in your name and your letter.");
+
+      const { error } = await db.rpc("send_letter", {
+        p_share_code: code,
+        p_from_name: from,
+        p_message: message
+      });
+      if (error) return alert("Something went wrong: " + error.message);
+
+      document.getElementById("form").hidden = true;
+      document.getElementById("status").textContent = "Your letter was sent! 🎁";
+    };
+
+    init();
+  </script>
+</body>
+</html>
