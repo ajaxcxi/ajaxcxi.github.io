@@ -1,1 +1,42 @@
-<h1>Hello Christmas</h1>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Christmas Letters</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <h1>Christmas Letters 🎄</h1>
+  <p>Make a mailbox, share the link with your friends, and read their letters on Christmas.</p>
+
+  <input id="name" placeholder="Your name" maxlength="50">
+  <button id="create">Create my mailbox</button>
+
+  <div id="result" hidden>
+    <p>Share this link with your friends:</p>
+    <input id="shareLink" readonly size="50">
+    <p>Keep this one private. It's the only way to read your letters:</p>
+    <input id="readLink" readonly size="50">
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://olilefjhgpochmgvujid.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_lK5RHIzrzu5lbv-OesHsBg_iVj2IOMj";
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    document.getElementById("create").onclick = async () => {
+      const name = document.getElementById("name").value.trim();
+      if (!name) return alert("Please type your name first.");
+
+      const { data, error } = await db.rpc("create_mailbox", { p_owner_name: name });
+      if (error) return alert("Something went wrong: " + error.message);
+
+      const base = new URL(".", location.href).href;
+      document.getElementById("shareLink").value = base + "write.html?to=" + data.share_code;
+      document.getElementById("readLink").value = base + "read.html?key=" + data.read_code;
+      document.getElementById("result").hidden = false;
+    };
+  </script>
+</body>
+</html>
