@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Write a Christmas Letter</title>
+  <title>Write a letter</title>
+  <link rel="stylesheet" href="theme.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -11,8 +12,19 @@
 
   <div id="form" hidden>
     <input id="from" placeholder="Your name" maxlength="50"><br><br>
-    <textarea id="message" placeholder="Write your letter here..." rows="10" cols="50" maxlength="5000"></textarea><br><br>
-    <button id="send">Send letter</button>
+    <textarea id="message" placeholder="Write your letter here (or just draw below)..." rows="8" cols="50" maxlength="5000"></textarea>
+
+    <h3>Draw something (optional)</h3>
+    <canvas id="pad" width="500" height="400"></canvas><br>
+    <input type="color" id="color" value="#000000">
+    <input type="range" id="size" min="1" max="30" value="4">
+    <button type="button" id="eraser">Eraser</button>
+    <button type="button" id="clear">Clear drawing</button>
+
+    <h3>When should it open?</h3>
+    <input type="date" id="openOn"><br><br>
+
+    <button id="send">Send</button>
   </div>
 
   <p id="status"></p>
@@ -24,34 +36,72 @@
 
     const code = new URLSearchParams(location.search).get("to");
 
+    // --- drawing pad ---
+    const canvas = document.getElementById("pad");
+    const ctx = canvas.getContext("2d");
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    function blank() { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    blank();
+    let drawing = false, hasDrawn = false, last = null;
+
+    function pos(e) {
+      const r = canvas.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * canvas.width / r.width,
+               y: (e.clientY - r.top) * canvas.height / r.height };
+    }
+    function stroke(a, b) {
+      ctx.strokeStyle = document.getElementById("color").value;
+      ctx.lineWidth = document.getElementById("size").value;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x + 0.01, b.y + 0.01); ctx.stroke();
+      hasDrawn = true;
+    }
+    canvas.addEventListener("pointerdown", e => {
+      drawing = true; last = pos(e);
+      canvas.setPointerCapture(e.pointerId);
+      stroke(last, last);
+    });
+    canvas.addEventListener("pointermove", e => {
+      if (!drawing) return;
+      const p = pos(e); stroke(last, p); last = p;
+    });
+    ["pointerup", "pointercancel"].forEach(ev =>
+      canvas.addEventListener(ev, () => { drawing = false; }));
+    document.getElementById("eraser").onclick = () => { document.getElementById("color").value = "#ffffff"; };
+    document.getElementById("clear").onclick = () => { blank(); hasDrawn = false; };
+
+    // --- page setup ---
+    const openOn = document.getElementById("openOn");
+    openOn.min = new Date().toISOString().slice(0, 10); // today, in UTC like the database
+
     async function init() {
-      if (!code) {
-        document.getElementById("title").textContent = "This link doesn't look right.";
-        return;
-      }
-      const { data, error } = await db.rpc("get_owner_name", { p_share_code: code });
-      if (error || !data) {
-        document.getElementById("title").textContent = "Mailbox not found.";
-        return;
-      }
-      document.getElementById("title").textContent = "Write a Christmas letter to " + data + " 🎄";
+      const title = document.getElementById("title");
+      if (!code) { title.textContent = "This link doesn't look right."; return; }
+      const { data, error } = await db.rpc("get_mailbox_info", { p_share_code: code });
+      if (error || !data) { title.textContent = "Mailbox not found."; return; }
+      document.body.dataset.theme = data.theme;
+      title.textContent = "Write something for " + data.owner_name + " 🎁";
       document.getElementById("form").hidden = false;
     }
 
+    // --- sending ---
     document.getElementById("send").onclick = async () => {
       const from = document.getElementById("from").value.trim();
       const message = document.getElementById("message").value.trim();
-      if (!from || !message) return alert("Please fill in your name and your letter.");
+      if (!from) return alert("Please type your name.");
+      if (!message && !hasDrawn) return alert("Write something or draw something first.");
+      if (!openOn.value) return alert("Please pick the date it should open.");
 
       const { error } = await db.rpc("send_letter", {
         p_share_code: code,
         p_from_name: from,
-        p_message: message
+        p_message: message,
+        p_open_on: openOn.value,
+        p_drawing: hasDrawn ? canvas.toDataURL("image/png") : null
       });
       if (error) return alert("Something went wrong: " + error.message);
 
       document.getElementById("form").hidden = true;
-      document.getElementById("status").textContent = "Your letter was sent! 🎁";
+      document.getElementById("status").textContent = "Sent! It will open on " + openOn.value + " 🎉";
     };
 
     init();
