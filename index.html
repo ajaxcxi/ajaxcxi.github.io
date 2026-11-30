@@ -3,21 +3,33 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Christmas Letters</title>
+  <title>Open On The Day</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-  <h1>Christmas Letters 🎄</h1>
-  <p>Make a mailbox, share the link with your friends, and read their letters on Christmas.</p>
+  <h1>Open On The Day 🎁</h1>
+  <p>Make a mailbox, share the link, and get letters and drawings that only open on the date the sender picks.</p>
 
-  <input id="name" placeholder="Your name" maxlength="50">
+  <input id="name" placeholder="Your name" maxlength="50"><br><br>
+
+  <label for="theme">Occasion:</label>
+  <select id="theme">
+    <option value="christmas">🎄 Christmas</option>
+    <option value="valentine">💘 Valentine's Day</option>
+    <option value="birthday">🎂 Birthday</option>
+    <option value="general">✨ Just because</option>
+  </select><br><br>
+
   <button id="create">Create my mailbox</button>
 
   <div id="result" hidden>
-    <p>Share this link with your friends:</p>
+    <p>Share this link with your friends so they can write to you:</p>
     <input id="shareLink" readonly size="50">
+    <button class="copy" data-target="shareLink">Copy</button>
+
     <p>Keep this one private. It's the only way to read your letters:</p>
     <input id="readLink" readonly size="50">
+    <button class="copy" data-target="readLink">Copy</button>
   </div>
 
   <script>
@@ -27,9 +39,13 @@
 
     document.getElementById("create").onclick = async () => {
       const name = document.getElementById("name").value.trim();
+      const theme = document.getElementById("theme").value;
       if (!name) return alert("Please type your name first.");
 
-      const { data, error } = await db.rpc("create_mailbox", { p_owner_name: name });
+      const { data, error } = await db.rpc("create_mailbox", {
+        p_owner_name: name,
+        p_theme: theme
+      });
       if (error) return alert("Something went wrong: " + error.message);
 
       const base = new URL(".", location.href).href;
@@ -37,6 +53,18 @@
       document.getElementById("readLink").value = base + "read.html?key=" + data.read_code;
       document.getElementById("result").hidden = false;
     };
+
+    document.querySelectorAll(".copy").forEach(btn => {
+      btn.onclick = async () => {
+        const input = document.getElementById(btn.dataset.target);
+        try {
+          await navigator.clipboard.writeText(input.value);
+          btn.textContent = "Copied!";
+        } catch (e) {
+          input.select();
+        }
+      };
+    });
   </script>
 </body>
 </html>
