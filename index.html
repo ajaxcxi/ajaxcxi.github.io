@@ -8,7 +8,7 @@
 </head>
 <body>
   <h1>Open On The Day 🎁</h1>
-  <p>Make a mailbox, share the link, and get letters and drawings that only open on the date the sender picks.</p>
+  <p>Make a mailbox, share the link, and get letters and pictures that only open on the date each friend picks.</p>
 
   <input id="name" placeholder="Your name" maxlength="50"><br><br>
 
@@ -46,25 +46,4 @@
         p_owner_name: name,
         p_theme: theme
       });
-      if (error) return alert("Something went wrong: " + error.message);
-
-      const base = new URL(".", location.href).href;
-      document.getElementById("shareLink").value = base + "write.html?to=" + data.share_code;
-      document.getElementById("readLink").value = base + "read.html?key=" + data.read_code;
-      document.getElementById("result").hidden = false;
-    };
-
-    document.querySelectorAll(".copy").forEach(btn => {
-      btn.onclick = async () => {
-        const input = document.getElementById(btn.dataset.target);
-        try {
-          await navigator.clipboard.writeText(input.value);
-          btn.textContent = "Copied!";
-        } catch (e) {
-          input.select();
-        }
-      };
-    });
-  </script>
-</body>
-</html>
+      if (error) return alert("Something went wrong: " +
